@@ -12,26 +12,35 @@ function deal(side, ids) {
 
 export function stagePlayShot() {
   const battle = startBattle({ rival: RIVALS[1], seed: 20261218, mode: 'arena' });
-  // Turn 5 mid-duel: both rows lit, oil spent, a clash just happened.
-  battle.turn = 5;
-  battle.player.oilMax = 5;
-  battle.foe.oilMax = 5;
-  battle.player.oil = 8; // oil banked from a Lamp Oil earlier this turn
-  battle.foe.oil = 8;
-  battle.player.tower = 16;
-  battle.foe.tower = 13;
-  deal(battle.player, ['lantern-knight', 'firefly-duo', 'matchstick', 'brighten', 'sky-lantern']);
-  deal(battle.foe, ['storm-lamp', 'wax-turtle', 'gust-of-wind']);
-  playCard(battle, 'player', 0); // Lantern Knight (4)
+  // Turn 7, both rows full at 3v3: the Firefly Duo has just clashed into
+  // the Bamboo Warden's guard, and the engine's intent projection reads
+  // Storm Lamp → Lantern Knight (the rival snuffed the Knight's flame to
+  // 2, so the Lamp wins that trade) — the decision the cover shows.
+  battle.turn = 6;
+  battle.player.oilMax = 6;
+  battle.foe.oilMax = 6;
+  battle.player.oil = 9; // oil banked from a Lamp Oil earlier this turn
+  battle.foe.oil = 9;
+  battle.player.tower = 15;
+  battle.foe.tower = 12;
+  deal(battle.player, ['lantern-knight', 'firefly-duo', 'ember-imp', 'matchstick', 'paper-shield', 'festival-feast', 'brighten']);
+  deal(battle.foe, ['storm-lamp', 'wax-turtle', 'bamboo-warden', 'snuff']);
+  playCard(battle, 'player', 0); // Lantern Knight (4, shield)
   playCard(battle, 'player', 0); // Firefly Duo (3, chain draws)
+  playCard(battle, 'player', 0); // Ember Imp (2, ignite: no foe row yet)
   endTurn(battle);
-  battle.foe.oil = 8; // rival also banked oil this turn
-  playCard(battle, 'foe', 0); // Storm Lamp (4, ignite pings)
-  playCard(battle, 'foe', 0); // Wax Turtle (3)
-  endTurn(battle);
-  battle.player.oil = 3; // mid-turn: some oil already spent
-  // Knight (ready since last turn) clashes into the Wax Turtle's shield.
-  attack(battle, 'player', 0, { who: 'foe', index: 1 });
+  battle.foe.oil = 10; // rival also banked oil this turn
+  playCard(battle, 'foe', 0); // Storm Lamp (4, ignite pings a player sprite)
+  playCard(battle, 'foe', 0); // Wax Turtle (3, shield)
+  playCard(battle, 'foe', 0); // Bamboo Warden (2, guard)
+  playCard(battle, 'foe', 0, { who: 'player', index: 0 }); // Snuff: Knight 4 → 2 flame
+  endTurn(battle); // turn 7: player sprites ready, player draws to 6
+  battle.player.oil = 7; // 6 refilled + 1 banked, so the Matchstick leaves 6
+  // The player's own Matchstick pops the Knight's shield (or scorches it
+  // if the Storm Lamp's ignite already did) — leaving it tradeable.
+  playCard(battle, 'player', 0, { who: 'player', index: 0 });
+  // Duo clashes into the Guard: Warden 4 → 1 glow, Duo takes 1 back.
+  attack(battle, 'player', 1, { who: 'foe', index: 2 });
   return battle;
 }
 

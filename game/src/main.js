@@ -437,6 +437,11 @@ window.addEventListener('keydown', (e) => {
 });
 
 function frame(t) {
+  if (shotMode === 'play') {
+    // Hold the clash floaters mid-flight so the capture always catches
+    // the damage numbers, whenever the shutter falls.
+    ui.floaters.forEach((f, i) => { f.born = t - 280 - i * 160; });
+  }
   if (screen === 'title') drawTitle(ctx, progress, t);
   else if (screen === 'gallery') drawGallery(ctx, t);
   else if (screen === 'result' && battle && result) drawResult(ctx, battle, result, progress, t);
@@ -448,19 +453,19 @@ function frame(t) {
 if (shotMode === 'play') {
   battle = stagePlayShot();
   screen = 'battle';
-  // The Knight just clashed; now the Firefly Duo is selected to strike next.
-  const duo = battle.player.board[1];
-  const turtleRect = boardSpriteRect('foe', 1, battle.foe.board.length);
-  const stormRect = boardSpriteRect('foe', 0, battle.foe.board.length);
-  const from = boardSpriteRect('player', 1, battle.player.board.length);
-  const knightRect = boardSpriteRect('player', 0, battle.player.board.length);
-  ui.arrow = { x0: from.x + from.w / 2, y0: from.y + 26, x1: stormRect.x + stormRect.w / 2, y1: stormRect.y + 54 };
-  ui.attackAnim = { uid: duo.uid, dx: 0, dy: -22 };
+  // The Duo has just clashed into the Guard; now the Lantern Knight is
+  // selected to strike next, with the rival's intent banner overhead.
+  const knight = battle.player.board[0];
+  const duoRect = boardSpriteRect('player', 1, battle.player.board.length);
+  const wardenRect = boardSpriteRect('foe', 2, battle.foe.board.length);
+  const from = boardSpriteRect('player', 0, battle.player.board.length);
+  ui.arrow = { x0: from.x + from.w / 2, y0: from.y + 26, x1: wardenRect.x + wardenRect.w / 2, y1: wardenRect.y + 54 };
+  ui.attackAnim = { uid: knight.uid, dx: 0, dy: -8 };
   ui.targets = attackTargets(battle, 'player');
-  ui.selectedAttacker = 1;
-  ui.prompt = 'Firefly Duo ready — click an enemy sprite or the rival tower.';
-  ui.floaters.push({ text: 'SHIELD!', x: turtleRect.x + turtleRect.w / 2, y: turtleRect.y + 62, color: '#9fe8c9', size: 28, born: performance.now() - 250 });
-  ui.floaters.push({ text: '-2', x: knightRect.x + knightRect.w / 2 + 52, y: knightRect.y + 58, color: '#ff9d5c', size: 36, born: performance.now() - 400 });
+  ui.selectedAttacker = 0;
+  ui.prompt = 'Lantern Knight ready — strike the Guard, or shield it from the Storm Lamp.';
+  ui.floaters.push({ text: '-3', x: wardenRect.x + wardenRect.w / 2 + 40, y: wardenRect.y + 62, color: '#ff9d5c', size: 38, born: performance.now() - 250 });
+  ui.floaters.push({ text: '-1', x: duoRect.x + duoRect.w / 2 + 46, y: duoRect.y + 58, color: '#ff9d5c', size: 32, born: performance.now() - 400 });
 } else if (shotMode === 'title') {
   progress = stageTitleProgress();
   screen = 'title';

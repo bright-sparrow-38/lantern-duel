@@ -70,10 +70,12 @@ export function startBattle({ rival, seed, mode }) {
     active: 'player',
     over: false,
     winner: null,
+    intent: null,
     log: [`The duel with ${rival.name} begins — light their tower out!`],
     events: [],
   };
   beginTurn(battle, 'player');
+  refreshIntent(battle);
   return battle;
 }
 
@@ -91,6 +93,7 @@ function beginTurn(battle, who) {
   side.oil = side.oilMax;
   for (const sprite of side.board) sprite.ready = true;
   if (battle.turn > 1 || who === 'foe') drawCard(side);
+  refreshIntent(battle);
 }
 
 export function endTurn(battle) {
@@ -174,6 +177,7 @@ export function playCard(battle, who, handIndex, target = null) {
   }
   sweepDead(battle);
   checkWin(battle);
+  refreshIntent(battle);
   return { ok: true };
 }
 
@@ -338,6 +342,7 @@ export function attack(battle, who, attackerIndex, target) {
   }
   sweepDead(battle);
   checkWin(battle);
+  refreshIntent(battle);
   return { ok: true };
 }
 
@@ -358,6 +363,71 @@ export function gradeResult(battle) {
   };
 }
 
+// ---- Rival intent: the foe's planned first attack, telegraphed to the
+// player. Computed with the same heuristic core the AI attacks with
+// (lethal check, then favourable trades, then the tower), so the banner
+// names a real plan: on its turn the rival carries the telegraphed attack
+// out first while it is still legal, and the plan is recomputed whenever
+// the board changes under it. During the player's turn the projection
+// counts every foe sprite as a candidate, because they all refresh at
+// the start of the rival's turn; during the rival's turn only sprites
+// that have not attacked yet count.
+export function computeFoeIntent(battle) {
+  const foe = battle.foe;
+  const player = battle.player;
+  if (battle.over || foe.board.length === 0) return null;
+  const candidates = foe.board
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => battle.active !== 'foe' || s.ready);
+  if (candidates.length === 0) return null;
+  const targets = attackTargets(battle, 'foe');
+  const towerTarget = targets.find((t) => t.tower);
+  const totalFlame = candidates.reduce((sum, { s }) => sum + s.atk, 0);
+  const plan = (cand, target) => ({
+    attackerUid: cand.s.uid,
+    attackerName: cand.s.name,
+    targetTower: Boolean(target.tower),
+    targetUid: target.tower ? null : target.sprite.uid,
+    targetName: target.tower ? 'YOUR TOWER' : target.sprite.name,
+    damage: cand.s.atk,
+  });
+  // Lethal: everything goes at the tower, starting with the first sprite.
+  if (towerTarget && totalFlame >= player.tower) return plan(candidates[0], towerTarget);
+  // Favourable trade: kill a sprite and live, or remove a bigger threat.
+  for (const cand of candidates) {
+    for (const t of targets) {
+      if (t.tower) continue;
+      const def = t.sprite;
+      const kills = cand.s.atk >= def.hp && !def.shield;
+      const lives = def.atk < cand.s.hp || cand.s.shield;
+      if (kills && (lives || def.atk >= cand.s.atk + 2 || battle.rival.skill >= 1)) return plan(cand, t);
+    }
+  }
+  if (towerTarget) return plan(candidates[0], towerTarget);
+  const t = targets[0];
+  return t ? plan(candidates[0], t) : null;
+}
+
+export function refreshIntent(battle) {
+  battle.intent = computeFoeIntent(battle);
+  return battle.intent;
+}
+
+// Turn the telegraphed plan back into a concrete attack, or null when the
+// board has moved on (attacker gone or spent, target gone, a Guard now
+// stands in the way) — then the AI falls back to picking afresh.
+function intentAttack(battle) {
+  const intent = battle.intent;
+  if (!intent) return null;
+  const attackerIndex = battle.foe.board.findIndex((s) => s.uid === intent.attackerUid);
+  if (attackerIndex < 0 || !battle.foe.board[attackerIndex].ready) return null;
+  const targets = attackTargets(battle, 'foe');
+  const target = intent.targetTower
+    ? targets.find((t) => t.tower)
+    : targets.find((t) => !t.tower && t.sprite.uid === intent.targetUid);
+  return target ? { attackerIndex, target } : null;
+}
+
 // ---- Rival AI: play the best affordable cards, trade well, take lethal ----
 export function aiTakeTurn(battle) {
   const foe = battle.foe;
@@ -368,6 +438,13 @@ export function aiTakeTurn(battle) {
     const move = aiPickPlay(battle, skill, rng);
     if (!move) break;
     playCard(battle, 'foe', move.handIndex, move.target);
+  }
+  // Honour the telegraphed intent: the planned attack goes first while it
+  // is still legal; playCard has already recomputed the plan if the play
+  // phase changed the board under it.
+  if (!battle.over) {
+    const planned = intentAttack(battle);
+    if (planned) attack(battle, 'foe', planned.attackerIndex, planned.target);
   }
   guard = 0;
   while (!battle.over && guard++ < 6) {

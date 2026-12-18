@@ -9,9 +9,9 @@ export const W = 1280;
 export const H = 800;
 
 export const LAYOUT = {
-  foeHandY: 68,
+  foeHandY: 106,
   foeBoardY: 158,
-  narrativeY: 332,
+  narrativeY: 336,
   playerBoardY: 368,
   playerHandY: 578,
   cardW: 168,
@@ -36,10 +36,10 @@ export function handCardRect(index, count) {
 }
 
 export function foeHandRect(index, count) {
-  const w = 68;
+  const w = 54;
   const total = count * w + (count - 1) * 8;
   const x = (W - total) / 2 + index * (w + 8);
-  return { x, y: LAYOUT.foeHandY, w, h: 78 };
+  return { x, y: LAYOUT.foeHandY, w, h: 40 };
 }
 
 export function boardSpriteRect(who, index, count) {
@@ -85,6 +85,36 @@ export function drawContentBand(ctx, rightText) {
   bigText(ctx, 'LANTERN DUEL', 22, 40, 30, '#ffd76e', 'left');
   bigText(ctx, '24 CARDS · 3 RIVALS · ARENA + DAILY', 300, 40, 27, '#fff3d6', 'left');
   if (rightText) bigText(ctx, rightText, W - 22, 40, 24, '#9fe8c9', 'right');
+}
+
+// The rival's telegraphed next attack, computed by the engine from the
+// same heuristic the AI attacks with. Sits directly under the content
+// band, clear of both board rows, so the player can plan around it.
+function drawIntentBanner(ctx, battle, t) {
+  const x = 260;
+  const y = 66;
+  const w = 760;
+  const h = 36;
+  const pulse = 0.65 + 0.35 * Math.sin(t * 0.005);
+  ctx.fillStyle = 'rgba(62,10,32,0.92)';
+  roundRect(ctx, x, y, w, h, 10);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(255,110,138,${pulse})`;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  const intent = battle.intent;
+  const text = intent
+    ? `⚔ RIVAL INTENT: ${intent.attackerName} → ${intent.targetName}`
+    : battle.foe.board.length === 0
+      ? 'RIVAL INTENT: LIGHTING NEW SPRITES'
+      : 'RIVAL INTENT: —';
+  let size = 23;
+  ctx.font = `bold ${size}px Georgia, 'Times New Roman', serif`;
+  while (ctx.measureText(text).width > w - 36 && size > 14) {
+    size -= 1;
+    ctx.font = `bold ${size}px Georgia, 'Times New Roman', serif`;
+  }
+  bigText(ctx, text, W / 2, y + 25, size, '#ffe3ec');
 }
 
 // ---- Card art: each sprite is a little lantern creature drawn from shapes ----
@@ -450,6 +480,25 @@ function drawSpriteOnBoard(ctx, sprite, rect, opts) {
   if (sprite.kw.includes('ignite')) badge('IGNITE', '#ffb52e');
   if (sprite.ready && opts.mine) badge('READY', '#7ee8c7');
   if (!sprite.ready && opts.mine) badge('RESTING', '#b8a6d9');
+  // intent markers: the telegraphed attacker carries a sword disc, its
+  // planned target gets a dashed red outline
+  if (opts.intentRole === 'attacker') {
+    ctx.fillStyle = '#ff5470';
+    ctx.beginPath();
+    ctx.arc(x + w - 15, y + 15, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffe3ec';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    bigText(ctx, '⚔', x + w - 15, y + 21, 14, '#ffffff');
+  } else if (opts.intentRole === 'target') {
+    ctx.strokeStyle = '#ff5470';
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([8, 5]);
+    roundRect(ctx, x - 5, y - 5, w + 10, h + 10, 14);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   ctx.restore();
 }
 
@@ -481,27 +530,40 @@ export function drawBattle(ctx, battle, ui, t) {
   ctx.lineWidth = 2;
   ctx.stroke();
   drawContentBand(ctx, `TURN ${battle.turn} · ${battle.mode === 'daily' ? 'DAILY SEED' : battle.mode === 'arena' ? 'ARENA' : 'QUICK DUEL'}`);
+  drawIntentBanner(ctx, battle, t);
 
   // foe hand (backs) + rival name and deck count, clear of the board row
   battle.foe.hand.forEach((_, i) => drawCardBack(ctx, foeHandRect(i, battle.foe.hand.length), battle.rival.hue));
-  bigText(ctx, battle.rival.name, W - 24, 92, 19, '#ffd9ec', 'right');
-  bigText(ctx, `rival hand ${battle.foe.hand.length} · deck ${battle.foe.deck.length}`, W - 24, 118, 16, '#ffd9a0', 'right');
+  bigText(ctx, battle.rival.name, W - 24, 88, 19, '#ffd9ec', 'right');
+  bigText(ctx, `rival hand ${battle.foe.hand.length} · deck ${battle.foe.deck.length}`, W - 24, 114, 16, '#ffd9a0', 'right');
 
   drawTower(ctx, LAYOUT.foeTower, battle.foe, 'RIVAL TOWER', ui.targets.some((tg) => tg.tower && tg.who === 'foe'), t);
   drawTower(ctx, LAYOUT.playerTower, battle.player, 'YOUR TOWER', ui.targets.some((tg) => tg.tower && tg.who === 'player'), t);
+  if (battle.intent && battle.intent.targetTower) {
+    const r = LAYOUT.playerTower;
+    ctx.strokeStyle = '#ff5470';
+    ctx.lineWidth = 3.5;
+    ctx.setLineDash([8, 5]);
+    roundRect(ctx, r.x - 5, r.y - 5, r.w + 10, r.h + 10, 16);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
   // boards
+  const intent = battle.intent;
   battle.foe.board.forEach((sprite, i) => {
     const rect = boardSpriteRect('foe', i, battle.foe.board.length);
     const targetable = ui.targets.some((tg) => tg.who === 'foe' && tg.index === i);
     const attacking = ui.attackAnim && ui.attackAnim.uid === sprite.uid ? ui.attackAnim : null;
-    drawSpriteOnBoard(ctx, sprite, rect, { t, targetable, attacking, mine: false });
+    const intentRole = intent && intent.attackerUid === sprite.uid ? 'attacker' : null;
+    drawSpriteOnBoard(ctx, sprite, rect, { t, targetable, attacking, mine: false, intentRole });
   });
   battle.player.board.forEach((sprite, i) => {
     const rect = boardSpriteRect('player', i, battle.player.board.length);
     const targetable = ui.targets.some((tg) => tg.who === 'player' && tg.index === i);
     const attacking = ui.attackAnim && ui.attackAnim.uid === sprite.uid ? ui.attackAnim : null;
-    drawSpriteOnBoard(ctx, sprite, rect, { t, targetable, attacking, selected: ui.selectedAttacker === i, mine: true });
+    const intentRole = intent && intent.targetUid === sprite.uid ? 'target' : null;
+    drawSpriteOnBoard(ctx, sprite, rect, { t, targetable, attacking, selected: ui.selectedAttacker === i, mine: true, intentRole });
   });
   if (battle.foe.board.length === 0) bigText(ctx, '— rival row empty —', W / 2, LAYOUT.foeBoardY + 90, 20, 'rgba(255,233,201,0.6)');
   if (battle.player.board.length === 0) bigText(ctx, '— light a sprite from your hand —', W / 2, LAYOUT.playerBoardY + 90, 20, 'rgba(255,233,201,0.6)');
@@ -522,13 +584,18 @@ export function drawBattle(ctx, battle, ui, t) {
     ctx.fill();
   }
 
-  // narrative line: names the event that just happened
-  panel(ctx, 300, LAYOUT.narrativeY - 30, 680, 44, 0.85);
+  // narrative + prompt panel: names the event that just happened and
+  // what the player can do next. It sits in the gap between the two
+  // board rows (foe row ends at 308, player row starts at 368) and
+  // never covers a sprite.
+  panel(ctx, 300, LAYOUT.narrativeY - 28, 680, 48, 0.85);
   const last = ui.narrative || battle.log[battle.log.length - 1] || '';
-  bigText(ctx, last, W / 2, LAYOUT.narrativeY, 21, '#fff3d6');
-
-  // prompt / hint, in the gap between the narrative panel and the board
-  if (ui.prompt) bigText(ctx, ui.prompt, W / 2, LAYOUT.narrativeY + 26, 17, '#9fe8c9');
+  if (ui.prompt) {
+    bigText(ctx, last, W / 2, LAYOUT.narrativeY - 6, 19, '#fff3d6');
+    bigText(ctx, ui.prompt, W / 2, LAYOUT.narrativeY + 14, 16, '#9fe8c9');
+  } else {
+    bigText(ctx, last, W / 2, LAYOUT.narrativeY + 2, 20, '#fff3d6');
+  }
 
   // oil + deck + end turn
   drawOilPips(ctx, battle.player, 216, 540);
@@ -572,23 +639,164 @@ export function drawBattle(ctx, battle, ui, t) {
   }
 }
 
+// Simple canvas portraits for the three rivals: Mimi the stallkeeper in
+// her pink headscarf, Old Bo with his white beard and cap, Vesper with
+// her parade tiara and long violet hair.
+function drawRivalPortrait(ctx, rival, i, cx, cy, r) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+  const bg = ctx.createRadialGradient(cx, cy - r * 0.3, r * 0.2, cx, cy, r * 1.3);
+  bg.addColorStop(0, `hsl(${rival.hue} 70% 42%)`);
+  bg.addColorStop(1, `hsl(${rival.hue} 65% 20%)`);
+  ctx.fillStyle = bg;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+  const skin = ['#ffd9b8', '#f2c79b', '#ffe3cf'][i];
+  // shoulders / outfit
+  ctx.fillStyle = ['#e85d8a', '#4a6b8a', '#6d3bbf'][i];
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 1.05, r * 0.72, r * 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // face
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 0.08, r * 0.44, r * 0.52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (i === 0) {
+    // Mimi: headscarf, bun, rosy cheeks, gold earrings
+    ctx.fillStyle = '#ff8fab';
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.52, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - r * 0.3, r * 0.5, r * 0.3, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,120,140,0.55)';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.3, cy + r * 0.22, r * 0.1, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.3, cy + r * 0.22, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd76e';
+    ctx.beginPath();
+    ctx.arc(cx - r * 0.47, cy + r * 0.28, r * 0.06, 0, Math.PI * 2);
+    ctx.arc(cx + r * 0.47, cy + r * 0.28, r * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (i === 1) {
+    // Old Bo: flat cap, white side hair and a long white beard
+    ctx.fillStyle = '#f4f1e8';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.46, cy - r * 0.05, r * 0.12, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.46, cy - r * 0.05, r * 0.12, r * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.4, cy + r * 0.28);
+    ctx.quadraticCurveTo(cx, cy + r * 1.0, cx + r * 0.4, cy + r * 0.28);
+    ctx.quadraticCurveTo(cx, cy + r * 0.55, cx - r * 0.4, cy + r * 0.28);
+    ctx.fill();
+    ctx.fillStyle = '#37506b';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - r * 0.42, r * 0.5, r * 0.2, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - r * 0.58, cy - r * 0.44, r * 1.16, r * 0.09);
+  } else {
+    // Vesper: long violet hair, gold tiara with a gem, beauty mark
+    ctx.fillStyle = '#4b2a85';
+    ctx.beginPath();
+    ctx.ellipse(cx - r * 0.5, cy + r * 0.15, r * 0.16, r * 0.62, 0.12, 0, Math.PI * 2);
+    ctx.ellipse(cx + r * 0.5, cy + r * 0.15, r * 0.16, r * 0.62, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy - r * 0.32, r * 0.5, r * 0.26, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd76e';
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.3, cy - r * 0.52);
+    ctx.lineTo(cx - r * 0.18, cy - r * 0.74);
+    ctx.lineTo(cx - r * 0.06, cy - r * 0.55);
+    ctx.lineTo(cx, cy - r * 0.8);
+    ctx.lineTo(cx + r * 0.06, cy - r * 0.55);
+    ctx.lineTo(cx + r * 0.18, cy - r * 0.74);
+    ctx.lineTo(cx + r * 0.3, cy - r * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff5470';
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.58, r * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2a1408';
+    ctx.beginPath();
+    ctx.arc(cx + r * 0.3, cy + r * 0.3, r * 0.045, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // eyes and mouth
+  ctx.fillStyle = '#2a1408';
+  const eyeY = cy + r * 0.02;
+  ctx.beginPath();
+  ctx.arc(cx - r * 0.18, eyeY, r * 0.055, 0, Math.PI * 2);
+  ctx.arc(cx + r * 0.18, eyeY, r * 0.055, 0, Math.PI * 2);
+  ctx.fill();
+  if (i === 2) {
+    ctx.strokeStyle = '#2a1408';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.26, eyeY - r * 0.06);
+    ctx.lineTo(cx - r * 0.3, eyeY - r * 0.13);
+    ctx.moveTo(cx + r * 0.26, eyeY - r * 0.06);
+    ctx.lineTo(cx + r * 0.3, eyeY - r * 0.13);
+    ctx.stroke();
+  }
+  if (i === 1) {
+    ctx.strokeStyle = '#f4f1e8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.28, eyeY - r * 0.14);
+    ctx.lineTo(cx - r * 0.08, eyeY - r * 0.12);
+    ctx.moveTo(cx + r * 0.08, eyeY - r * 0.12);
+    ctx.lineTo(cx + r * 0.28, eyeY - r * 0.14);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = i === 2 ? '#c22e52' : '#8a4a2b';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  if (i === 1) ctx.arc(cx, cy + r * 0.3, r * 0.13, 0.2 * Math.PI, 0.8 * Math.PI);
+  else ctx.arc(cx, cy + r * 0.2, r * 0.14, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  ctx.restore();
+  ctx.strokeStyle = `hsl(${rival.hue} 85% 68%)`;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+const RIVAL_QUOTES = [
+  ['“Fresh oil, fair prices —', 'now duel me, friend!”'],
+  ['“Forty years I’ve lit', 'this whole street.”'],
+  ['“The night parade bows', 'to my flame.”'],
+];
+
 export function drawTitle(ctx, progress, t) {
   paintNightMarket(ctx, W, H, t);
   drawContentBand(ctx, `WINS ${progress.wins} · LOSSES ${progress.losses}`);
   bigText(ctx, 'LANTERN DUEL', W / 2, 168, 92, '#ffd76e');
   bigText(ctx, 'Light your sprites. Snuff the rival tower.', W / 2, 212, 27, '#fff3d6');
   bigText(ctx, '24 CARDS · 3 RIVALS · ARENA + DAILY SEED', W / 2, 258, 30, '#9fe8c9');
-  // rivals row
+  // rivals row: portrait, a line of theirs, tower and arena status
   RIVALS.forEach((rival, i) => {
     const x = 250 + i * 270;
-    const y = 282;
-    panel(ctx, x, y, 240, 92, 0.85);
+    const y = 276;
+    panel(ctx, x, y, 240, 104, 0.85);
     const beaten = progress.arena[rival.id] === 'won';
     const lost = progress.arena[rival.id] === 'lost';
-    drawLanternCreature(ctx, x + 44, y + 46, 30, { hue: rival.hue, art: ['moth', 'keeper', 'phoenix'][i] }, t);
-    bigText(ctx, ['MIMI', 'OLD BO', 'VESPER'][i], x + 140, y + 36, 20, '#fff6dd');
-    bigText(ctx, `Tower ${rival.tower}`, x + 140, y + 60, 16, '#ffd9a0');
-    bigText(ctx, beaten ? '★ BEATEN' : lost ? '✕ REMATCH' : 'NOT FACED', x + 140, y + 82, 15, beaten ? '#9fe8c9' : lost ? '#ff9db0' : '#b8a6d9');
+    drawRivalPortrait(ctx, rival, i, x + 46, y + 52, 34);
+    bigText(ctx, ['MIMI', 'OLD BO', 'VESPER'][i], x + 152, y + 30, 20, '#fff6dd');
+    ctx.font = 'italic 12.5px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd9ec';
+    ctx.fillText(RIVAL_QUOTES[i][0], x + 152, y + 52);
+    ctx.fillText(RIVAL_QUOTES[i][1], x + 152, y + 68);
+    bigText(ctx, `Tower ${rival.tower} · ${beaten ? '★ BEATEN' : lost ? '✕ REMATCH' : 'NOT FACED'}`, x + 152, y + 92, 15, beaten ? '#9fe8c9' : lost ? '#ff9db0' : '#b8a6d9');
   });
   for (const btn of LAYOUT.titleButtons) {
     ctx.fillStyle = 'rgba(255,181,46,0.92)';

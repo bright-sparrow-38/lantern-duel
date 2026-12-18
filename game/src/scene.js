@@ -73,8 +73,108 @@ function drawBulbString(ctx, x0, y0, x1, y1, sag, bulbs, t) {
   }
 }
 
-function drawStall(ctx, x, y, w, h, hue, signText, flip) {
-  ctx.fillStyle = '#2c1836';
+function drawJar(ctx, cx, cy, s, hue) {
+  ctx.fillStyle = `hsl(${hue} 80% 55%)`;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, s * 0.42, s * 0.52, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `hsl(${hue} 70% 34%)`;
+  ctx.fillRect(cx - s * 0.28, cy - s * 0.62, s * 0.56, s * 0.16);
+  ctx.fillStyle = 'rgba(255,244,205,0.85)';
+  ctx.beginPath();
+  ctx.ellipse(cx - s * 0.13, cy - s * 0.12, s * 0.1, s * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawSteamerStack(ctx, cx, baseY, s, t) {
+  for (let i = 0; i < 3; i++) {
+    const yy = baseY - i * s * 0.34;
+    ctx.fillStyle = i % 2 === 0 ? '#d9a05b' : '#c98d47';
+    ctx.beginPath();
+    ctx.ellipse(cx, yy, s * 0.55, s * 0.17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - s * 0.55, yy - s * 0.2, s * 1.1, s * 0.2);
+    ctx.fillStyle = '#a86f30';
+    ctx.fillRect(cx - s * 0.55, yy - s * 0.06, s * 1.1, s * 0.05);
+  }
+  // steam curls
+  ctx.strokeStyle = 'rgba(255,246,230,0.75)';
+  ctx.lineWidth = 2;
+  for (let i = -1; i <= 1; i++) {
+    const sx = cx + i * s * 0.3;
+    const lift = Math.sin(t * 0.002 + i * 2) * 2;
+    ctx.beginPath();
+    ctx.moveTo(sx, baseY - s * 1.1);
+    ctx.quadraticCurveTo(sx + 4, baseY - s * 1.35 + lift, sx, baseY - s * 1.6 + lift);
+    ctx.stroke();
+  }
+}
+
+function drawSkewerStand(ctx, cx, baseY, s) {
+  ctx.fillStyle = '#8a5a2b';
+  ctx.fillRect(cx - s * 0.5, baseY - s * 0.12, s, s * 0.14);
+  for (let i = 0; i < 4; i++) {
+    const sx = cx - s * 0.36 + i * s * 0.24;
+    ctx.strokeStyle = '#e8c98a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sx, baseY - s * 0.1);
+    ctx.lineTo(sx + (i - 1.5) * 2, baseY - s * 1.15);
+    ctx.stroke();
+    for (let j = 0; j < 3; j++) {
+      ctx.fillStyle = j % 2 === 0 ? '#e8324a' : '#ff7a59';
+      ctx.beginPath();
+      ctx.arc(sx + (i - 1.5) * 2, baseY - s * (0.55 + j * 0.26), s * 0.11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,240,210,0.8)';
+      ctx.beginPath();
+      ctx.arc(sx + (i - 1.5) * 2 - 2, baseY - s * (0.58 + j * 0.26), s * 0.035, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+function drawLanternRow(ctx, x, y, w, hue, t) {
+  ctx.strokeStyle = 'rgba(30,16,20,0.85)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(x + w / 2, y + 10, x + w, y);
+  ctx.stroke();
+  for (let i = 0; i < 5; i++) {
+    const u = (i + 0.5) / 5;
+    const lx = x + u * w;
+    const ly = y + Math.sin(u * Math.PI) * 7 + 8;
+    const lh = (hue + i * 55) % 360;
+    const flicker = 0.9 + 0.1 * Math.sin(t * 0.004 + i * 2.1);
+    const glow = ctx.createRadialGradient(lx, ly, 1, lx, ly, 15 * flicker);
+    glow.addColorStop(0, `hsla(${lh} 95% 68% / 0.85)`);
+    glow.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(lx - 15, ly - 15, 30, 30);
+    ctx.fillStyle = `hsl(${lh} 88% 60%)`;
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 6.5, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 2.6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawStall(ctx, x, y, w, h, hue, signText, flip, t) {
+  // warm lit interior, never a black box
+  const wall = ctx.createLinearGradient(x, y, x, y + h);
+  wall.addColorStop(0, '#7a3b4a');
+  wall.addColorStop(0.55, '#8a4a3a');
+  wall.addColorStop(1, '#5e2f33');
+  ctx.fillStyle = wall;
+  ctx.fillRect(x, y, w, h);
+  const glow = ctx.createRadialGradient(x + w / 2, y + h * 0.4, 8, x + w / 2, y + h * 0.4, w * 0.75);
+  glow.addColorStop(0, 'rgba(255,196,96,0.5)');
+  glow.addColorStop(1, 'rgba(255,150,70,0)');
+  ctx.fillStyle = glow;
   ctx.fillRect(x, y, w, h);
   // striped awning
   const awnH = 26;
@@ -89,6 +189,25 @@ function drawStall(ctx, x, y, w, h, hue, signText, flip) {
     ctx.closePath();
     ctx.fill();
   }
+  // awning scallop trim
+  ctx.fillStyle = `hsl(${hue} 80% 62%)`;
+  for (let i = 0; i < 8; i++) {
+    ctx.beginPath();
+    ctx.arc(x + 8 + (i * (w - 16)) / 7, y + 1, 5, 0, Math.PI);
+    ctx.fill();
+  }
+  // bulb string under the awning
+  drawLanternRow(ctx, x + 10, y + 6, w - 20, hue, t);
+  // back shelves stacked with jars and goods
+  for (let shelf = 0; shelf < 2; shelf++) {
+    const sy = y + 40 + shelf * 26;
+    ctx.fillStyle = '#6e4525';
+    ctx.fillRect(x + 8, sy + 8, w - 16, 4);
+    for (let i = 0; i < 6; i++) {
+      const jx = x + 20 + i * ((w - 40) / 5);
+      drawJar(ctx, jx, sy, 13, (hue + shelf * 70 + i * 45) % 360);
+    }
+  }
   // hanging sign
   ctx.fillStyle = '#1d1026';
   const signX = flip ? x + w - 52 : x + 8;
@@ -100,22 +219,57 @@ function drawStall(ctx, x, y, w, h, hue, signText, flip) {
   ctx.font = 'bold 15px Georgia, serif';
   ctx.textAlign = 'center';
   signText.split('').forEach((ch, i) => ctx.fillText(ch, signX + 22, y + 30 + i * 19));
-  // counter goods: little lanterns and jars
-  for (let i = 0; i < 4; i++) {
-    const gx = x + 14 + i * ((w - 28) / 3);
-    ctx.fillStyle = `hsl(${(hue + i * 40) % 360} 85% 62%)`;
+  // vendor behind the counter, warmly rim-lit
+  const vx = flip ? x + w * 0.34 : x + w * 0.66;
+  const vy = y + h - 52;
+  ctx.fillStyle = `hsl(${hue} 55% 38%)`;
+  ctx.beginPath();
+  ctx.ellipse(vx, vy + 22, 15, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffd9b8';
+  ctx.beginPath();
+  ctx.arc(vx, vy, 9, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#3a2430';
+  ctx.beginPath();
+  ctx.ellipse(vx, vy - 7, 10, 5, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+  // counter with festival goods
+  ctx.fillStyle = '#7c4a26';
+  ctx.fillRect(x + 4, y + h - 30, w - 8, 30);
+  ctx.fillStyle = '#96602f';
+  ctx.fillRect(x + 4, y + h - 30, w - 8, 5);
+  const counterY = y + h - 30;
+  drawSteamerStack(ctx, x + w * 0.2, counterY, 26, t);
+  drawSkewerStand(ctx, x + w * 0.52, counterY, 26);
+  // fruit pile
+  for (let i = 0; i < 6; i++) {
+    const fx = x + w * 0.78 + (i % 3) * 11 - 11;
+    const fy = counterY - 5 - Math.floor(i / 3) * 9;
+    ctx.fillStyle = i % 2 === 0 ? '#ff9d3c' : '#ff5470';
     ctx.beginPath();
-    ctx.ellipse(gx, y + h - 16, 8, 10, 0, 0, Math.PI * 2);
+    ctx.arc(fx, fy, 6, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255,240,200,0.85)';
+    ctx.fillStyle = '#57b24a';
+    ctx.fillRect(fx - 1, fy - 8, 2, 3);
+  }
+  // crates of lanterns beside the counter
+  const crateX = flip ? x + 6 : x + w - 34;
+  ctx.fillStyle = '#6e4525';
+  ctx.fillRect(crateX, y + h - 22, 28, 22);
+  ctx.strokeStyle = '#4c2f18';
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(crateX, y + h - 22, 28, 22);
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = `hsl(${(hue + i * 60) % 360} 88% 62%)`;
     ctx.beginPath();
-    ctx.ellipse(gx, y + h - 18, 3.4, 4.6, 0, 0, Math.PI * 2);
+    ctx.ellipse(crateX + 7 + i * 8, y + h - 24, 4.5, 6, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // warm window light
+  // warm window light over everything
   const win = ctx.createLinearGradient(x, y, x, y + h);
-  win.addColorStop(0, 'rgba(255,190,90,0.20)');
-  win.addColorStop(1, 'rgba(255,140,60,0.05)');
+  win.addColorStop(0, 'rgba(255,200,100,0.16)');
+  win.addColorStop(1, 'rgba(255,140,60,0.04)');
   ctx.fillStyle = win;
   ctx.fillRect(x + 4, y + 4, w - 8, h - 8);
 }
@@ -176,10 +330,10 @@ export function paintNightMarket(ctx, w, h, t) {
   ctx.lineTo(0, 340);
   ctx.closePath();
   ctx.fill();
-  drawStall(ctx, 26, 300, 210, 150, 350, '油灯', false);
-  drawStall(ctx, w - 236, 300, 210, 150, 200, '夜市', true);
-  drawStall(ctx, 90, 452, 170, 120, 45, '灯谜', false);
-  drawStall(ctx, w - 260, 452, 170, 120, 280, '糖画', true);
+  drawStall(ctx, 26, 300, 210, 150, 350, '油灯', false, t);
+  drawStall(ctx, w - 236, 300, 210, 150, 200, '夜市', true, t);
+  drawStall(ctx, 90, 452, 170, 120, 45, '灯谜', false, t);
+  drawStall(ctx, w - 260, 452, 170, 120, 280, '糖画', true, t);
   drawBulbString(ctx, 0, 120, w * 0.42, 96, 46, 12, t);
   drawBulbString(ctx, w * 0.4, 92, w, 126, 52, 14, t + 400);
   drawBulbString(ctx, 30, 250, w - 30, 238, 40, 18, t + 900);
